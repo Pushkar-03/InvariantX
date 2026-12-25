@@ -6,7 +6,7 @@ from typing import List, Optional
 from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
 
 from app.core.exceptions import InputValidationError
-from app.llm.ollama_provider import OllamaProvider
+from app.llm.factory import get_llm_provider
 from app.llm.provider import LLMStatus
 from app.schemas.review import (
     DashboardStatsResponse,
@@ -30,8 +30,8 @@ def get_review_service() -> ReviewService:
 
 @router.get("/llm/status", response_model=LLMStatus)
 async def get_llm_status() -> LLMStatus:
-    """Return Ollama connection and model availability."""
-    provider = OllamaProvider()
+    """Return configured LLM provider connection and model availability."""
+    provider = get_llm_provider()
     return await provider.check_availability()
 
 

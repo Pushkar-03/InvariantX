@@ -1,7 +1,7 @@
 """Centralized configuration for InvariantX backend."""
 
 from functools import lru_cache
-from typing import List
+from typing import List, Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -34,7 +34,15 @@ class Settings(BaseSettings):
     max_source_chars: int = Field(default=100_000, ge=100)
     max_business_requirements_chars: int = Field(default=15_000, ge=100)
 
-    # Ollama Local LLM settings
+    # LLM Provider Selection ("openai_compatible" or "ollama")
+    llm_provider: str = Field(default="openai_compatible")
+
+    # API-Key-Based LLM settings (OpenAI, Groq, OpenRouter, Gemini, etc.)
+    llm_api_key: Optional[str] = Field(default=None)
+    llm_api_base_url: str = Field(default="https://api.openai.com/v1")
+    llm_api_model: str = Field(default="gpt-4o-mini")
+
+    # Ollama Local LLM settings (used when LLM_PROVIDER=ollama)
     ollama_base_url: str = Field(default="http://localhost:11434")
     ollama_model: str = Field(default="qwen2.5-coder:7b")
     llm_temperature: float = Field(default=0.1, ge=0.0, le=1.0)

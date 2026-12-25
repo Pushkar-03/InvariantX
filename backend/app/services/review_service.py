@@ -15,7 +15,7 @@ from app.core.exceptions import ResourceNotFoundError
 from app.core.logging import get_logger
 from app.database.connection import SessionLocal
 from app.database.repository import ReviewRepository
-from app.llm.ollama_provider import OllamaProvider
+from app.llm.factory import get_llm_provider
 from app.llm.provider import LLMProvider
 from app.schemas.review import (
     AgentExecutionStatus,
@@ -48,7 +48,7 @@ class ReviewService:
     """Coordinates validation, background LangGraph execution, and SQLite persistence."""
 
     def __init__(self, llm_provider: Optional[LLMProvider] = None) -> None:
-        self.llm_provider = llm_provider or OllamaProvider()
+        self.llm_provider = llm_provider or get_llm_provider()
 
     def start_review(
         self,

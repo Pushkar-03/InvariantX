@@ -111,7 +111,7 @@ export const DashboardPage: React.FC = () => {
           {/* LLM Status Pill */}
           <div className="px-3 py-1.5 rounded-md bg-[#151D2B] border border-[#263244] flex items-center gap-2 text-xs">
             <Cpu className="w-3.5 h-3.5 text-[#38BDF8]" />
-            <span className="text-[#94A3B8]">Ollama:</span>
+            <span className="text-[#94A3B8]">LLM:</span>
             {llmStatus?.available && llmStatus?.model_installed ? (
               <span className="text-[#22C55E] font-medium">
                 Connected ({llmStatus.model})
@@ -122,7 +122,7 @@ export const DashboardPage: React.FC = () => {
               </span>
             ) : (
               <span className="text-[#F59E0B] font-medium">
-                Unavailable (AST-Only Mode)
+                Not Configured (AST-Only Mode)
               </span>
             )}
           </div>

@@ -136,3 +136,57 @@ async def test_live_ollama_optional_integration():
     if not status.available or not status.model_installed:
         pytest.skip(f"Live Ollama not available: {status.message}")
     assert status.available is True
+
+
+@pytest.mark.asyncio
+async def test_api_provider_missing_key_and_factory():
+    from app.core.config import Settings
+    from app.llm.api_provider import OpenAICompatibleProvider
+    from app.llm.factory import get_llm_provider
+
+    cfg = Settings(llm_provider="openai_compatible", llm_api_key="")
+    provider = get_llm_provider(cfg)
+    assert isinstance(provider, OpenAICompatibleProvider)
+
+    status = await provider.check_availability()
+    assert status.available is False
+    assert "LLM_API_KEY" in status.message
+
+    with pytest.raises(LLMProviderError, match="not configured"):
+        await provider.generate_structured("sys", "user", AgentFindingsResponse)
+
+
+@pytest.mark.asyncio
+async def test_api_provider_valid_response():
+    from app.core.config import Settings
+    from app.llm.api_provider import OpenAICompatibleProvider
+
+    cfg = Settings(
+        llm_provider="openai_compatible",
+        llm_api_key="sk-test-key",
+        llm_api_base_url="https://api.openai.com/v1",
+        llm_api_model="gpt-4o-mini",
+    )
+    provider = OpenAICompatibleProvider(cfg)
+    status = await provider.check_availability()
+    assert status.available is True
+    assert status.model == "gpt-4o-mini"
+
+    mock_response = httpx.Response(
+        status_code=200,
+        json={
+            "choices": [
+                {
+                    "message": {
+                        "content": '{"summary": "Clean code.", "findings": []}'
+                    }
+                }
+            ]
+        },
+        request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"),
+    )
+    with patch("app.llm.api_provider.httpx.AsyncClient.post", new=AsyncMock(return_value=mock_response)):
+        result = await provider.generate_structured("sys", "user", AgentFindingsResponse)
+    assert result.summary == "Clean code."
+    assert result.findings == []
+
