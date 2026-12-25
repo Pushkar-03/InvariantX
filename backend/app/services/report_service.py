@@ -29,7 +29,7 @@ def build_review_summary(
     ]
     if not ai_available:
         limitations.append(
-            "Local LLM (Ollama) was unavailable or model was not installed; AI agent stages were skipped."
+            "Configured LLM provider was unavailable or not configured; AI agent stages were skipped."
         )
     if errors:
         limitations.extend(errors)
@@ -39,7 +39,7 @@ def build_review_summary(
     elif not ai_available:
         overview = (
             "Partial review completed: deterministic AST structure extracted, "
-            "but AI reasoning agents were skipped because Ollama was unavailable."
+            "but AI reasoning agents were skipped because the configured LLM provider was unavailable."
         )
     elif not findings:
         overview = "Review completed with 0 observations identified."

@@ -40,8 +40,8 @@ class OpenAICompatibleProvider(LLMProvider):
     def __init__(self, settings: Optional[Settings] = None) -> None:
         self.settings = settings or get_settings()
         self.api_key = (self.settings.llm_api_key or "").strip()
-        self.base_url = self.settings.llm_api_base_url.rstrip("/")
-        self.model = self.settings.llm_api_model
+        self.base_url = self.settings.llm_api_base_url.strip().rstrip("/")
+        self.model = self.settings.llm_api_model.strip()
         self.timeout = self.settings.llm_timeout
         self.temperature = self.settings.llm_temperature
         self.max_retries = self.settings.llm_max_retries

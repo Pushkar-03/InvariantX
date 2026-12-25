@@ -34,8 +34,8 @@ class Settings(BaseSettings):
     max_source_chars: int = Field(default=100_000, ge=100)
     max_business_requirements_chars: int = Field(default=15_000, ge=100)
 
-    # LLM Provider Selection ("openai_compatible" or "ollama")
-    llm_provider: str = Field(default="openai_compatible")
+    # LLM Provider Selection ("ollama" default, or "openai_compatible" for Gemini/OpenAI/etc.)
+    llm_provider: str = Field(default="ollama")
 
     # API-Key-Based LLM settings (OpenAI, Groq, OpenRouter, Gemini, etc.)
     llm_api_key: Optional[str] = Field(default=None)

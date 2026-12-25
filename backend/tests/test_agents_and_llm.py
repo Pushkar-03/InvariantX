@@ -190,3 +190,26 @@ async def test_api_provider_valid_response():
     assert result.summary == "Clean code."
     assert result.findings == []
 
+
+def test_default_provider_is_ollama_and_api_url_is_stripped():
+    from app.core.config import Settings
+    from app.llm.api_provider import OpenAICompatibleProvider
+    from app.llm.factory import get_llm_provider
+
+    default_cfg = Settings(_env_file=None)
+    assert default_cfg.llm_provider == "ollama"
+    assert isinstance(get_llm_provider(default_cfg), OllamaProvider)
+
+    gemini_cfg = Settings(
+        _env_file=None,
+        llm_provider="openai_compatible",
+        llm_api_key="  test-key  ",
+        llm_api_base_url="  https://generativelanguage.googleapis.com/v1beta/openai/  ",
+        llm_api_model="  gemini-2.0-flash  ",
+    )
+    provider = OpenAICompatibleProvider(gemini_cfg)
+    assert provider.api_key == "test-key"
+    assert provider.base_url == "https://generativelanguage.googleapis.com/v1beta/openai"
+    assert provider.model == "gemini-2.0-flash"
+
+
