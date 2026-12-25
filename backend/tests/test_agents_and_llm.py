@@ -1,0 +1,138 @@
+"""Unit tests for OllamaProvider and specialized agents (using mocked LLM responses)."""
+
+from unittest.mock import AsyncMock, patch
+
+import httpx
+import pytest
+
+from app.agents.business_rules_agent import BusinessRulesAgent
+from app.agents.code_quality_agent import CodeQualityAgent
+from app.agents.recommendation_agent import RecommendationAgent
+from app.core.exceptions import LLMProviderError
+from app.llm.ollama_provider import OllamaProvider
+from app.llm.provider import LLMProvider, LLMStatus
+from app.parsers.python_parser import PythonASTParser
+from app.schemas.finding import (
+    AgentFindingsResponse,
+    FindingPriority,
+    RecommendationAgentResponse,
+    VerificationStatus,
+)
+
+
+class MockLLMProvider(LLMProvider):
+    """Deterministic mock LLM provider for unit testing agents."""
+
+    def __init__(self, payload_by_schema):
+        self.payload_by_schema = payload_by_schema
+
+    async def check_availability(self) -> LLMStatus:
+        return LLMStatus(
+            provider="mock",
+            base_url="http://localhost:11434",
+            model="mock-model",
+            available=True,
+            model_installed=True,
+            message="Mock available",
+        )
+
+    async def generate_structured(self, system_prompt, user_prompt, response_model, temperature=None):
+        data = self.payload_by_schema[response_model]
+        return response_model.model_validate(data)
+
+
+@pytest.mark.asyncio
+async def test_ollama_unavailable_returns_status():
+    provider = OllamaProvider()
+    with patch("app.llm.ollama_provider.httpx.AsyncClient.get", side_effect=httpx.ConnectError("Connection refused")):
+        status = await provider.check_availability()
+    assert status.available is False
+    assert status.model_installed is False
+    assert "unreachable" in status.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_ollama_invalid_json_raises_provider_error():
+    provider = OllamaProvider()
+    mock_response = httpx.Response(
+        status_code=200,
+        json={"message": {"content": "NOT VALID JSON AT ALL"}},
+        request=httpx.Request("POST", "http://localhost:11434/api/chat"),
+    )
+    with patch("app.llm.ollama_provider.httpx.AsyncClient.post", new=AsyncMock(return_value=mock_response)):
+        with pytest.raises(LLMProviderError, match="failed after bounded retries"):
+            await provider.generate_structured("sys", "user", AgentFindingsResponse)
+
+
+@pytest.mark.asyncio
+async def test_code_quality_business_rules_and_recommendation_agents():
+    parser = PythonASTParser()
+    ctx = parser.parse(
+        "def pay(amount):\n    try:\n        return amount * 0.97\n    except:\n        return 0\n",
+        filename="pay.py",
+    )
+
+    mock_llm = MockLLMProvider(
+        {
+            AgentFindingsResponse: {
+                "summary": "Found exception handling and precision issues.",
+                "findings": [
+                    {
+                        "title": "Bare except clause",
+                        "category": "Exception Handling",
+                        "priority": "High",
+                        "description": "Bare except catches SystemExit and KeyboardInterrupt.",
+                        "start_line": 4,
+                        "end_line": 5,
+                        "supporting_evidence": "except:",
+                        "relevant_business_requirement": None,
+                        "needs_clarification": False,
+                    }
+                ],
+            },
+            RecommendationAgentResponse: {
+                "summary": "Generated 1 recommendation.",
+                "recommendations": [
+                    {
+                        "finding_id": "CQ-001",
+                        "engineering_issue": "Swallowing all exceptions hides failures.",
+                        "defensive_improvement": "Catch specific exception types and log errors.",
+                        "refactoring_suggestion": "Use except ValueError as exc:",
+                        "corrective_example": "except ValueError as exc:\n    raise",
+                        "unit_test_scenarios": ["Test invalid amount raises ValueError"],
+                        "expected_benefit": "Prevents silent failure.",
+                    }
+                ],
+            },
+        }
+    )
+
+    cq_agent = CodeQualityAgent(mock_llm)
+    cq_summary, cq_findings = await cq_agent.run(ctx)
+    assert "precision" in cq_summary.lower()
+    assert len(cq_findings) == 1
+    assert cq_findings[0].finding_id == "CQ-001"
+    assert cq_findings[0].priority == FindingPriority.HIGH
+    assert cq_findings[0].verification_status == VerificationStatus.OBSERVED
+
+    br_agent = BusinessRulesAgent(mock_llm)
+    _, br_findings = await br_agent.run(ctx, "Must use Decimal for money.")
+    assert len(br_findings) == 1
+    assert br_findings[0].finding_id == "BR-001"
+
+    rec_agent = RecommendationAgent(mock_llm)
+    _, enriched = await rec_agent.run(ctx, cq_findings)
+    assert enriched[0].recommendation is not None
+    assert enriched[0].verification_status == VerificationStatus.RECOMMENDATION_PROPOSED
+    assert "Unverified" in enriched[0].recommendation.verification_label
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_live_ollama_optional_integration():
+    """Optional integration test; requires local Ollama service running."""
+    provider = OllamaProvider()
+    status = await provider.check_availability()
+    if not status.available or not status.model_installed:
+        pytest.skip(f"Live Ollama not available: {status.message}")
+    assert status.available is True
